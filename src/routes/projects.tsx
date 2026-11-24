@@ -42,7 +42,7 @@ function ProjectsPage() {
   ];
 
   const saveProject = (values: Record<string, string>) => {
-    const project = { name: values.name ?? "", clientId: values.clientId ?? "", status: (values.status ?? "planning") as Project["status"], budgetEur: Number(values.budgetEur) || 0, dueDate: values.dueDate ?? "" };
+    const project = { name: values["name"] ?? "", clientId: values["clientId"] ?? "", status: (values["status"] ?? "planning") as Project["status"], budgetEur: Number(values["budgetEur"]) || 0, dueDate: values["dueDate"] ?? "" };
     if (editing) {
       actions.update("projects", editing.id, project, `Updated project ${project.name}`);
       toast.success("Project updated");

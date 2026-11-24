@@ -44,7 +44,7 @@ function TasksPage() {
   ];
 
   const saveTask = (values: Record<string, string>) => {
-    const task = { title: values.title ?? "", projectId: values.projectId ?? "", assignee: values.assignee ?? "", status: (values.status ?? "todo") as Task["status"], priority: (values.priority ?? "medium") as Task["priority"], dueDate: values.dueDate ?? "" };
+    const task = { title: values["title"] ?? "", projectId: values["projectId"] ?? "", assignee: values["assignee"] ?? "", status: (values["status"] ?? "todo") as Task["status"], priority: (values["priority"] ?? "medium") as Task["priority"], dueDate: values["dueDate"] ?? "" };
     if (editing) {
       actions.update("tasks", editing.id, task, `Updated task ${task.title}`);
       toast.success("Task updated");

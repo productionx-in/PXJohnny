@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { Building2, Pencil, Plus, Search, Trash2, Users } from "lucide-react";
+import { Pencil, Plus, Search, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState, ModeBadge, PageHeader, StatusPill } from "@/components/app/ui-bits";
 import { FormDialog, type Field } from "@/components/app/FormDialog";
@@ -43,11 +43,11 @@ function ClientsPage() {
 
   const saveClient = (values: Record<string, string>) => {
     const client = {
-      name: values.name ?? "",
-      industry: values.industry ?? "",
-      contact: values.contact ?? "",
-      email: values.email ?? "",
-      status: (values.status ?? "lead") as Client["status"],
+      name: values["name"] ?? "",
+      industry: values["industry"] ?? "",
+      contact: values["contact"] ?? "",
+      email: values["email"] ?? "",
+      status: (values["status"] ?? "lead") as Client["status"],
     };
     if (editing) {
       actions.update("clients", editing.id, client, `Updated client ${client.name}`);

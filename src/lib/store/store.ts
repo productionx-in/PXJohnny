@@ -74,9 +74,10 @@ export const actions = {
     log(`Deleted ${label}`); emit();
   },
   decide(id: ID, decision: ApprovalState, note?: string) {
-    const a = state.approvals.find((x) => x.id === id);
-    state = { ...state, approvals: state.approvals.map((x) => (x.id === id ? { ...x, state: decision, note } : x)) };
-    if (a) log(`${decision.replace("_", " ")}: ${a.title}`); emit();
+    const a = state.approvals.find((x) => x.id === id && x.companyId === state.companyId);
+    if (!a) return;
+    state = { ...state, approvals: state.approvals.map((x) => (x.id === id && x.companyId === state.companyId ? { ...x, state: decision, ...(note === undefined ? {} : { note }) } : x)) };
+    log(`${decision.replace("_", " ")}: ${a.title}`); emit();
   },
   addChat(m: Omit<ChatMessage, "id" | "companyId" | "at">) {
     setState((s) => ({ ...s, chat: [...s.chat, { ...m, id: uid("msg"), companyId: s.companyId, at: now() }] }));

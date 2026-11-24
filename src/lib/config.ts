@@ -13,9 +13,9 @@ export const config = {
 
 export type ConnectionMode = "demo" | "connected";
 
-/** Backend counts as connected only when public backend config is present. AI execution stays demo until a server function is wired. */
+/** The app currently uses local demo storage; public backend config alone does not connect a repository. */
 export const connection = {
-  data: (config.supabaseUrl && config.supabasePublishableKey ? "connected" : "demo") as ConnectionMode,
+  data: "demo" as ConnectionMode,
   ai: "demo" as ConnectionMode,
   integrations: "demo" as ConnectionMode,
 };

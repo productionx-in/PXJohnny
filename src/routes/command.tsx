@@ -2,13 +2,12 @@ import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Bot, Eraser, Send, Sparkles } from "lucide-react";
 import { toast } from "sonner";
-import { ModeBadge, PageHeader, Pill } from "@/components/app/ui-bits";
+import { fmtTime, ModeBadge, PageHeader, Pill } from "@/components/app/ui-bits";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { demoAIProvider } from "@/lib/services/demo-ai";
 import { actions, useAppState, useScoped } from "@/lib/store/store";
-import { fmtTime } from "@/components/app/ui-bits";
 import { pageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/command")({

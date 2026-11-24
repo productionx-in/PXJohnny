@@ -2,14 +2,13 @@ import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Check, MessageSquareText, ShieldCheck, X } from "lucide-react";
 import { toast } from "sonner";
-import { EmptyState, ModeBadge, PageHeader, StatusPill } from "@/components/app/ui-bits";
+import { EmptyState, fmtTime, ModeBadge, PageHeader, StatusPill } from "@/components/app/ui-bits";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type { Approval } from "@/lib/domain/types";
 import { actions, useScoped } from "@/lib/store/store";
-import { fmtTime } from "@/components/app/ui-bits";
 import { pageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/approvals")({
