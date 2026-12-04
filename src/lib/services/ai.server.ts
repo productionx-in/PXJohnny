@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import type { ProviderId } from "@/lib/domain/types";
 import { demoAIProvider } from "./demo-ai";
 
@@ -38,9 +40,89 @@ export interface AgentCommandResult {
   tokens?: number | undefined;
 }
 
-function readEnv(name: string): string | undefined {
+const MANAGED_ENV_KEYS = [
+  "OPENAI_API_KEY",
+  "ANTHROPIC_API_KEY",
+  "GOOGLE_AI_API_KEY",
+  "GMAIL_ACCESS_TOKEN",
+  "RESEND_API_KEY",
+  "RESEND_FROM_EMAIL",
+] as const;
+
+export type ManagedEnvKey = (typeof MANAGED_ENV_KEYS)[number];
+
+let localEnvLoaded = false;
+
+function loadLocalEnvOnce() {
+  if (localEnvLoaded) return;
+  localEnvLoaded = true;
+  try {
+    const envPath = path.join(process.cwd(), ".env.local");
+    if (!fs.existsSync(envPath)) return;
+    const lines = fs.readFileSync(envPath, "utf8").split(/\r?\n/);
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      const eq = trimmed.indexOf("=");
+      if (eq <= 0) continue;
+      const key = trimmed.slice(0, eq).trim();
+      let val = trimmed.slice(eq + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      if (key && !process.env[key]) {
+        process.env[key] = val;
+      }
+    }
+  } catch {
+    // Ignore on read-only / edge runtimes
+  }
+}
+
+export function readEnv(name: string): string | undefined {
+  loadLocalEnvOnce();
   const val = process.env[name]?.trim();
   return val ? val : undefined;
+}
+
+export function saveServerApiKeys(updates: Partial<Record<ManagedEnvKey, string | undefined>>): {
+  persistedToDisk: boolean;
+  status: ServerConnectionStatus;
+} {
+  loadLocalEnvOnce();
+  for (const key of MANAGED_ENV_KEYS) {
+    if (!(key in updates)) continue;
+    const val = updates[key]?.trim();
+    if (val) process.env[key] = val;
+    else delete process.env[key];
+  }
+
+  let persistedToDisk = false;
+  try {
+    const envPath = path.join(process.cwd(), ".env.local");
+    const existing = fs.existsSync(envPath) ? fs.readFileSync(envPath, "utf8").split(/\r?\n/) : [];
+    const managedSet = new Set<string>(MANAGED_ENV_KEYS);
+    const preserved = existing.filter((line) => {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) return Boolean(trimmed);
+      const eq = trimmed.indexOf("=");
+      if (eq <= 0) return true;
+      return !managedSet.has(trimmed.slice(0, eq).trim());
+    });
+    for (const key of MANAGED_ENV_KEYS) {
+      const val = process.env[key]?.trim();
+      if (val) {
+        const escaped = val.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+        preserved.push(`${key}="${escaped}"`);
+      }
+    }
+    fs.writeFileSync(envPath, `${preserved.join("\n")}\n`, "utf8");
+    persistedToDisk = true;
+  } catch {
+    persistedToDisk = false;
+  }
+
+  return { persistedToDisk, status: getConnectionStatus() };
 }
 
 export function getConnectionStatus(): ServerConnectionStatus {

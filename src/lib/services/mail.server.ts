@@ -1,5 +1,5 @@
 import type { ProviderId } from "@/lib/domain/types";
-import { executeAgentCompletion } from "./ai.server";
+import { executeAgentCompletion, readEnv } from "./ai.server";
 
 export interface SyncedMailItem {
   externalId: string;
@@ -54,11 +54,6 @@ export interface SendMailResult {
   mode: "connected" | "demo";
   provider?: "resend" | "gmail" | undefined;
   detail: string;
-}
-
-function readEnv(name: string): string | undefined {
-  const val = process.env[name]?.trim();
-  return val ? val : undefined;
 }
 
 function parseFromHeader(raw: string): { fromName: string; fromEmail: string } {

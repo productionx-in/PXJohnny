@@ -1,7 +1,9 @@
+import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Bot, CheckSquare, Coins, FolderKanban, Gauge, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState, Kpi, ModeBadge, PageHeader, Panel, StatusPill, eur, fmtDate, fmtTime } from "@/components/app/ui-bits";
+import { getServerConnectionStatus } from "@/lib/services/ai.functions";
 import { useScoped } from "@/lib/store/store";
 import { connection } from "@/lib/config";
 import { pageHead } from "@/lib/seo";
@@ -22,6 +24,11 @@ function Overview() {
   const active = projects.filter((p) => p.status !== "done");
   const openTasks = tasks.filter((t) => t.status !== "done");
   const runs = agents.reduce((n, a) => n + a.runs.length, 0);
+  const { data: status } = useQuery({
+    queryKey: ["server-connection-status"],
+    queryFn: () => getServerConnectionStatus(),
+    staleTime: 60_000,
+  });
 
   return (
     <>
@@ -47,7 +54,7 @@ function Overview() {
             </ul>
           )}
         </Panel>
-        <Panel title="Usage & cost" action={<ModeBadge mode={connection.ai} />}>
+        <Panel title="Usage & cost" action={<ModeBadge mode={status?.aiMode ?? connection.ai} />}>
           <div className="space-y-3 text-sm">
             <Row k="Agent runs (demo history)" v={runs} />
             <Row k="Model spend this month" v="—" />

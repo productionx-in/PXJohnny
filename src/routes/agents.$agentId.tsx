@@ -1,10 +1,12 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Bot, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState, ModeBadge, PageHeader, Panel, Pill, StatusPill, fmtTime } from "@/components/app/ui-bits";
 import { AgentFormDialog, POLICY_LABEL } from "@/components/agents/AgentFormDialog";
+import { getServerConnectionStatus } from "@/lib/services/ai.functions";
 import { actions, useScoped } from "@/lib/store/store";
 import { PROVIDERS } from "@/lib/services/interfaces";
 import { connection } from "@/lib/config";
@@ -21,8 +23,14 @@ function AgentDetail() {
   const dept = useScoped("departments").find((d) => d.id === agent?.departmentId);
   const [edit, setEdit] = useState(false);
   const nav = useNavigate();
+  const { data: status } = useQuery({
+    queryKey: ["server-connection-status"],
+    queryFn: () => getServerConnectionStatus(),
+    staleTime: 60_000,
+  });
   if (!agent) return <EmptyState icon={Bot} title="Agent not found" description="It may belong to another workspace or was deleted." action={<Button asChild size="sm" variant="outline"><Link to="/agents">Back to agents</Link></Button>} />;
   const prov = PROVIDERS.find((p) => p.id === agent.model.provider);
+  const providerConnected = Boolean(status?.providers[agent.model.provider] || status?.lovableGateway);
 
   return (
     <>
@@ -36,7 +44,7 @@ function AgentDetail() {
         </>} />
       <div className="grid gap-4 lg:grid-cols-3">
         <Panel title="Instructions" className="lg:col-span-2"><p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">{agent.instructions || "No instructions yet."}</p></Panel>
-        <Panel title="Model configuration" action={<ModeBadge mode={connection.ai} />}>
+        <Panel title="Model configuration" action={<ModeBadge mode={providerConnected ? "connected" : connection.ai} />}>
           <dl className="space-y-2 text-sm">
             <D k="Provider" v={prov?.label} /><D k="Model" v={<span className="font-mono">{agent.model.model}</span>} />
             <D k="Temperature" v={agent.model.temperature} /><D k="Max tokens" v={agent.model.maxTokens} />

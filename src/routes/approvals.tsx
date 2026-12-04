@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Check, MessageSquareText, ShieldCheck, X } from "lucide-react";
 import { toast } from "sonner";
@@ -8,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type { Approval } from "@/lib/domain/types";
+import { getServerConnectionStatus } from "@/lib/services/ai.functions";
 import { sendApprovedEmailServerFn } from "@/lib/services/mail.functions";
 import { actions, useScoped } from "@/lib/store/store";
 import { pageHead } from "@/lib/seo";
@@ -29,6 +31,11 @@ function ApprovalsPage() {
   const pendingCount = approvals.filter((approval) => approval.state === "pending").length;
 
   const [busyId, setBusyId] = useState<string | null>(null);
+  const { data: status } = useQuery({
+    queryKey: ["server-connection-status"],
+    queryFn: () => getServerConnectionStatus(),
+    staleTime: 60_000,
+  });
 
   const decide = async (approval: Approval, decision: Approval["state"]) => {
     if (decision === "approved" && approval.metadata?.kind === "mail_reply") {
@@ -65,7 +72,7 @@ function ApprovalsPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Human review" title="Approvals" description="External and high-impact actions stay on hold until a person decides." actions={<><ModeBadge mode="demo" label="Queue" /><StatusPill value={`${pendingCount} pending`} /></>} />
+      <PageHeader eyebrow="Human review" title="Approvals" description="External and high-impact actions stay on hold until a person decides." actions={<><ModeBadge mode={status?.mail.mode ?? "demo"} label="Dispatch" /><StatusPill value={`${pendingCount} pending`} /></>} />
       <div className="mb-4 flex items-center justify-between gap-3"><p className="text-sm text-muted-foreground">{pendingCount === 0 ? "No actions are waiting for review." : `${pendingCount} action${pendingCount === 1 ? "" : "s"} waiting for review.`}</p><Select value={filter} onValueChange={setFilter}><SelectTrigger aria-label="Filter approvals" className="w-44"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="pending">Pending</SelectItem>{states.slice(1).map((state) => <SelectItem key={state} value={state}>{state.replace("_", " ")}</SelectItem>)}<SelectItem value="all">All approvals</SelectItem></SelectContent></Select></div>
       {list.length === 0 ? <EmptyState icon={ShieldCheck} title={filter === "pending" ? "Queue is clear" : "No matching approvals"} description={filter === "pending" ? "New agent actions that need review will appear here." : "Choose another review state to see more records."} /> : (
         <ul className="space-y-3">{list.map((approval) => (

@@ -24,6 +24,23 @@ export const getServerConnectionStatus = createServerFn({ method: "GET" }).handl
   return getConnectionStatus();
 });
 
+const apiKeysSchema = z.object({
+  OPENAI_API_KEY: z.string().optional(),
+  ANTHROPIC_API_KEY: z.string().optional(),
+  GOOGLE_AI_API_KEY: z.string().optional(),
+  GMAIL_ACCESS_TOKEN: z.string().optional(),
+  RESEND_API_KEY: z.string().optional(),
+  RESEND_FROM_EMAIL: z.string().optional(),
+});
+
+/** Saves API keys into server runtime env and local .env.local without exposing them to the browser. */
+export const saveApiKeysServerFn = createServerFn({ method: "POST" })
+  .inputValidator(apiKeysSchema)
+  .handler(async ({ data }) => {
+    const { saveServerApiKeys } = await import("./ai.server");
+    return saveServerApiKeys(data);
+  });
+
 /** Runs an agent command on the server using configured AI keys or Lovable AI Gateway, falling back to demo mode. */
 export const runAgentCommand = createServerFn({ method: "POST" })
   .inputValidator(commandSchema)
