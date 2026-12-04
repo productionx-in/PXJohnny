@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Activity, BarChart3, Bot, Brain, Briefcase, Building2, CheckSquare, ChevronsUpDown, FolderKanban, LayoutDashboard, Menu, PanelLeftClose, PanelLeftOpen, Settings, ShieldCheck, Sparkles, Users, Workflow } from "lucide-react";
+import { Activity, BarChart3, Bot, Brain, Briefcase, Building2, CheckSquare, ChevronsUpDown, FolderKanban, Inbox, LayoutDashboard, Menu, PanelLeftClose, PanelLeftOpen, Settings, ShieldCheck, Sparkles, Users, Workflow } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
@@ -8,11 +9,14 @@ import { cn } from "@/lib/utils";
 import { COMPANIES } from "@/lib/store/seed";
 import { actions, hydrateStore, useAppState } from "@/lib/store/store";
 import { connection } from "@/lib/config";
+import { getServerConnectionStatus } from "@/lib/services/ai.functions";
+import { AuthButton } from "./AuthButton";
 import { ModeBadge } from "./ui-bits";
 
 const NAV = [
   { group: "Operate", items: [
     { to: "/", label: "Overview", icon: LayoutDashboard },
+    { to: "/inbox", label: "Mail Inbox", icon: Inbox },
     { to: "/command", label: "AI Command", icon: Sparkles },
     { to: "/approvals", label: "Approvals", icon: ShieldCheck },
   ]},
@@ -36,6 +40,7 @@ const NAV = [
 function NavList({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
   const path = useRouterState({ select: (r) => r.location.pathname });
   const pending = useAppState((s) => s.approvals.filter((a) => a.companyId === s.companyId && a.state === "pending").length);
+  const unreadMail = useAppState((s) => s.mails.filter((m) => m.companyId === s.companyId && m.status === "unread").length);
   return (
     <nav className="flex-1 space-y-5 overflow-y-auto px-2 py-4">
       {NAV.map((g) => (
@@ -52,6 +57,7 @@ function NavList({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
                       collapsed && "justify-center px-0")}>
                     <it.icon className={cn("size-4 shrink-0", active && "text-sidebar-primary")} />
                     {!collapsed && <span className="flex-1">{it.label}</span>}
+                    {!collapsed && it.to === "/inbox" && unreadMail > 0 && <span className="rounded bg-primary/15 px-1.5 font-mono text-[10px] text-primary">{unreadMail}</span>}
                     {!collapsed && it.to === "/approvals" && pending > 0 && <span className="rounded bg-primary/15 px-1.5 font-mono text-[10px] text-primary">{pending}</span>}
                   </Link>
                 </li>
@@ -98,6 +104,11 @@ function CompanySwitcher() {
 export function AppShell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobile, setMobile] = useState(false);
+  const { data: status } = useQuery({
+    queryKey: ["server-connection-status"],
+    queryFn: () => getServerConnectionStatus(),
+    staleTime: 60_000,
+  });
   useEffect(() => { hydrateStore(); }, []);
   return (
     <div className="flex min-h-screen w-full bg-background">
@@ -123,8 +134,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="ml-auto flex items-center gap-2">
             <span className="hidden items-center gap-1.5 text-xs text-muted-foreground lg:flex"><Activity className="size-3.5" />System</span>
             <ModeBadge mode={connection.data} label="Data" />
-            <ModeBadge mode={connection.ai} label="AI" />
-            <Link to="/settings" className="hidden sm:block"><ModeBadge mode={connection.integrations} label="Integrations" /></Link>
+            <ModeBadge mode={status?.aiMode ?? connection.ai} label="AI" />
+            <Link to="/settings" className="hidden sm:block"><ModeBadge mode={status?.mail.mode ?? connection.integrations} label="Mail" /></Link>
+            <AuthButton />
           </div>
         </header>
         <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 md:px-8 md:py-8">{children}</main>

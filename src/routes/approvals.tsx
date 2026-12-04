@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type { Approval } from "@/lib/domain/types";
+import { sendApprovedEmailServerFn } from "@/lib/services/mail.functions";
 import { actions, useScoped } from "@/lib/store/store";
 import { pageHead } from "@/lib/seo";
 
@@ -27,7 +28,29 @@ function ApprovalsPage() {
   const list = useMemo(() => approvals.filter((approval) => filter === "all" || approval.state === filter), [approvals, filter]);
   const pendingCount = approvals.filter((approval) => approval.state === "pending").length;
 
-  const decide = (approval: Approval, decision: Approval["state"]) => {
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const decide = async (approval: Approval, decision: Approval["state"]) => {
+    if (decision === "approved" && approval.metadata?.kind === "mail_reply") {
+      setBusyId(approval.id);
+      try {
+        const res = await sendApprovedEmailServerFn({
+          data: {
+            toEmail: approval.metadata.toEmail,
+            toName: approval.metadata.toName,
+            subject: approval.metadata.subject,
+            body: approval.metadata.body,
+          },
+        });
+        actions.decide(approval.id, decision);
+        toast.success(res.sent ? res.detail : `Approved · ${res.detail}`);
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Failed to dispatch approved email");
+      } finally {
+        setBusyId(null);
+      }
+      return;
+    }
     actions.decide(approval.id, decision);
     toast.success(`Approval ${decision.replace("_", " ")}`);
   };
@@ -50,7 +73,7 @@ function ApprovalsPage() {
             <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h2 className="text-sm font-medium text-foreground">{approval.title}</h2><StatusPill value={approval.impact} /><StatusPill value={approval.state} /></div><p className="mt-1 text-xs text-muted-foreground">{approval.kind} · {agents.find((agent) => agent.id === approval.agentId)?.name ?? "Unknown agent"} · {fmtTime(approval.createdAt)}</p></div></div>
             <p className="mt-3 max-w-4xl whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">{approval.summary}</p>
             {approval.note && <p className="mt-3 border-l-2 border-info pl-3 text-sm text-info">Review note: {approval.note}</p>}
-            {approval.state === "pending" && <div className="mt-4 flex flex-wrap gap-2"><Button size="sm" onClick={() => decide(approval, "approved")}><Check className="size-4" />Approve</Button><Button size="sm" variant="outline" onClick={() => { setRequestFor(approval); setNote(""); }}><MessageSquareText className="size-4" />Request changes</Button><Button size="sm" variant="ghost" onClick={() => decide(approval, "rejected")}><X className="size-4" />Reject</Button></div>}
+            {approval.state === "pending" && <div className="mt-4 flex flex-wrap gap-2"><Button size="sm" disabled={busyId === approval.id} onClick={() => void decide(approval, "approved")}><Check className="size-4" />{busyId === approval.id ? "Sending…" : "Approve"}</Button><Button size="sm" variant="outline" disabled={busyId === approval.id} onClick={() => { setRequestFor(approval); setNote(""); }}><MessageSquareText className="size-4" />Request changes</Button><Button size="sm" variant="ghost" disabled={busyId === approval.id} onClick={() => void decide(approval, "rejected")}><X className="size-4" />Reject</Button></div>}
           </li>
         ))}</ul>
       )}

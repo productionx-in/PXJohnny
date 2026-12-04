@@ -17,6 +17,7 @@ import { Route as BrainRouteImport } from './routes/brain'
 import { Route as ClientsRouteImport } from './routes/clients'
 import { Route as CommandRouteImport } from './routes/command'
 import { Route as DepartmentsRouteImport } from './routes/departments'
+import { Route as InboxRouteImport } from './routes/inbox'
 import { Route as ProjectsRouteImport } from './routes/projects'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TasksRouteImport } from './routes/tasks'
@@ -63,6 +64,11 @@ const DepartmentsRoute = DepartmentsRouteImport.update({
   path: '/departments',
   getParentRoute: () => rootRouteImport,
 } as any)
+const InboxRoute = InboxRouteImport.update({
+  id: '/inbox',
+  path: '/inbox',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProjectsRoute = ProjectsRouteImport.update({
   id: '/projects',
   path: '/projects',
@@ -98,6 +104,7 @@ export interface FileRoutesByFullPath {
   '/clients': typeof ClientsRoute
   '/command': typeof CommandRoute
   '/departments': typeof DepartmentsRoute
+  '/inbox': typeof InboxRoute
   '/projects': typeof ProjectsRoute
   '/settings': typeof SettingsRoute
   '/tasks': typeof TasksRoute
@@ -113,6 +120,7 @@ export interface FileRoutesByTo {
   '/clients': typeof ClientsRoute
   '/command': typeof CommandRoute
   '/departments': typeof DepartmentsRoute
+  '/inbox': typeof InboxRoute
   '/projects': typeof ProjectsRoute
   '/settings': typeof SettingsRoute
   '/tasks': typeof TasksRoute
@@ -129,6 +137,7 @@ export interface FileRoutesById {
   '/clients': typeof ClientsRoute
   '/command': typeof CommandRoute
   '/departments': typeof DepartmentsRoute
+  '/inbox': typeof InboxRoute
   '/projects': typeof ProjectsRoute
   '/settings': typeof SettingsRoute
   '/tasks': typeof TasksRoute
@@ -146,6 +155,7 @@ export interface FileRouteTypes {
     | '/clients'
     | '/command'
     | '/departments'
+    | '/inbox'
     | '/projects'
     | '/settings'
     | '/tasks'
@@ -161,6 +171,7 @@ export interface FileRouteTypes {
     | '/clients'
     | '/command'
     | '/departments'
+    | '/inbox'
     | '/projects'
     | '/settings'
     | '/tasks'
@@ -176,6 +187,7 @@ export interface FileRouteTypes {
     | '/clients'
     | '/command'
     | '/departments'
+    | '/inbox'
     | '/projects'
     | '/settings'
     | '/tasks'
@@ -192,6 +204,7 @@ export interface RootRouteChildren {
   ClientsRoute: typeof ClientsRoute
   CommandRoute: typeof CommandRoute
   DepartmentsRoute: typeof DepartmentsRoute
+  InboxRoute: typeof InboxRoute
   ProjectsRoute: typeof ProjectsRoute
   SettingsRoute: typeof SettingsRoute
   TasksRoute: typeof TasksRoute
@@ -257,6 +270,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DepartmentsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/inbox': {
+      id: '/inbox'
+      path: '/inbox'
+      fullPath: '/inbox'
+      preLoaderRoute: typeof InboxRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/projects': {
       id: '/projects'
       path: '/projects'
@@ -304,6 +324,7 @@ const rootRouteChildren: RootRouteChildren = {
   ClientsRoute: ClientsRoute,
   CommandRoute: CommandRoute,
   DepartmentsRoute: DepartmentsRoute,
+  InboxRoute: InboxRoute,
   ProjectsRoute: ProjectsRoute,
   SettingsRoute: SettingsRoute,
   TasksRoute: TasksRoute,

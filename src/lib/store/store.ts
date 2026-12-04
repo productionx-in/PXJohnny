@@ -1,12 +1,13 @@
 import { useSyncExternalStore } from "react";
-import type { Activity, Agent, Approval, ApprovalState, Automation, ChatMessage, Client, Department, ID, KnowledgeSource, Project, Task } from "@/lib/domain/types";
+import type { Activity, Agent, Approval, ApprovalState, Automation, ChatMessage, Client, Department, ID, KnowledgeSource, MailItem, Project, Task } from "@/lib/domain/types";
 import * as seed from "./seed";
 
-/** Local demo store (browser memory + localStorage). Swap for connected services in src/lib/services when a backend exists. */
+/** Local store (browser memory + localStorage). */
 export interface AppState {
   companyId: ID;
   agents: Agent[]; departments: Department[]; clients: Client[]; projects: Project[]; tasks: Task[];
   approvals: Approval[]; automations: Automation[]; knowledge: KnowledgeSource[]; activity: Activity[]; chat: ChatMessage[];
+  mails: MailItem[];
 }
 
 const KEY = "px-control-room-demo-v1";
@@ -14,7 +15,7 @@ const initial = (): AppState => ({
   companyId: "co_px",
   agents: seed.seedAgents, departments: seed.seedDepartments, clients: seed.seedClients, projects: seed.seedProjects,
   tasks: seed.seedTasks, approvals: seed.seedApprovals, automations: seed.seedAutomations, knowledge: seed.seedKnowledge,
-  activity: seed.seedActivity, chat: [],
+  activity: seed.seedActivity, chat: [], mails: seed.seedMails,
 });
 
 let state: AppState = initial();
@@ -27,7 +28,7 @@ function emit() {
 }
 export function setState(fn: (s: AppState) => AppState) { state = fn(state); emit(); }
 
-/** Call once after mount to load persisted demo state (avoids SSR hydration mismatch). */
+/** Call once after mount to load persisted state (avoids SSR hydration mismatch). */
 export function hydrateStore() {
   if (hydrated || typeof window === "undefined") return;
   hydrated = true;
@@ -76,8 +77,133 @@ export const actions = {
   decide(id: ID, decision: ApprovalState, note?: string) {
     const a = state.approvals.find((x) => x.id === id && x.companyId === state.companyId);
     if (!a) return;
-    state = { ...state, approvals: state.approvals.map((x) => (x.id === id && x.companyId === state.companyId ? { ...x, state: decision, ...(note === undefined ? {} : { note }) } : x)) };
+    const mailId = a.metadata?.mailId;
+    const nextMailStatus = decision === "approved" ? "replied" : decision === "rejected" ? "triaged" : undefined;
+    state = {
+      ...state,
+      approvals: state.approvals.map((x) => (x.id === id && x.companyId === state.companyId ? { ...x, state: decision, ...(note === undefined ? {} : { note }) } : x)),
+      mails: mailId && nextMailStatus
+        ? state.mails.map((m) => (m.id === mailId && m.companyId === state.companyId ? { ...m, status: nextMailStatus } : m))
+        : state.mails,
+    };
     log(`${decision.replace("_", " ")}: ${a.title}`); emit();
+  },
+  ingestMails(items: Omit<MailItem, "id" | "companyId" | "status">[]) {
+    const existingExternal = new Set(state.mails.map((m) => m.externalId).filter(Boolean));
+    const fresh: MailItem[] = items
+      .filter((item) => !item.externalId || !existingExternal.has(item.externalId))
+      .map((item) => ({
+        ...item,
+        id: uid("ml"),
+        companyId: state.companyId,
+        status: "unread",
+      }));
+    if (fresh.length === 0) return [];
+    state = { ...state, mails: [...fresh, ...state.mails] };
+    log(`Synced ${fresh.length} inbound email${fresh.length === 1 ? "" : "s"}`, "Mail Sync");
+    emit();
+    return fresh;
+  },
+  recordMailTriage(params: {
+    mailId: ID;
+    agentId: ID;
+    agentName: string;
+    origin: "demo" | "connected";
+    clientName: string;
+    industry: string;
+    projectName: string;
+    budgetEur: number;
+    summary: string;
+    tasks: string[];
+    draftReply: string;
+  }) {
+    const mail = state.mails.find((m) => m.id === params.mailId && m.companyId === state.companyId);
+    if (!mail) return null;
+
+    const existingClient = state.clients.find(
+      (c) => c.companyId === state.companyId && c.email.toLowerCase() === mail.fromEmail.toLowerCase(),
+    );
+    const client: Client = existingClient ?? {
+      id: uid("cl"),
+      companyId: state.companyId,
+      origin: params.origin,
+      name: params.clientName,
+      industry: params.industry,
+      contact: mail.fromName,
+      email: mail.fromEmail,
+      status: "lead",
+    };
+
+    const project: Project = {
+      id: uid("pr"),
+      companyId: state.companyId,
+      origin: params.origin,
+      name: params.projectName,
+      clientId: client.id,
+      status: "planning",
+      budgetEur: params.budgetEur,
+      dueDate: new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10),
+      ownerAgentId: params.agentId,
+    };
+
+    const newTasks: Task[] = params.tasks.map((title, idx) => ({
+      id: uid("tk"),
+      companyId: state.companyId,
+      origin: params.origin,
+      title,
+      projectId: project.id,
+      assignee: idx === 0 ? params.agentName : "Project Team",
+      status: "todo",
+      priority: idx === 0 ? "high" : "medium",
+      dueDate: new Date(Date.now() + (idx + 2) * 86_400_000).toISOString().slice(0, 10),
+    }));
+
+    const approval: Approval = {
+      id: uid("ap"),
+      companyId: state.companyId,
+      origin: params.origin,
+      title: `Send reply & kickoff proposal to ${mail.fromName}`,
+      agentId: params.agentId,
+      kind: "External email",
+      summary: `${params.summary}\n\nDrafted reply:\n${params.draftReply}`,
+      impact: "high",
+      state: "pending",
+      createdAt: now(),
+      metadata: {
+        kind: "mail_reply",
+        toEmail: mail.fromEmail,
+        toName: mail.fromName,
+        subject: mail.subject.startsWith("Re:") ? mail.subject : `Re: ${mail.subject}`,
+        body: params.draftReply,
+        mailId: mail.id,
+        projectId: project.id,
+      },
+    };
+
+    state = {
+      ...state,
+      clients: existingClient ? state.clients : [client, ...state.clients],
+      projects: [project, ...state.projects],
+      tasks: [...newTasks, ...state.tasks],
+      approvals: [approval, ...state.approvals],
+      mails: state.mails.map((m) =>
+        m.id === mail.id
+          ? {
+              ...m,
+              status: "awaiting_approval",
+              assignedAgentId: params.agentId,
+              clientId: client.id,
+              projectId: project.id,
+              approvalId: approval.id,
+              triageSummary: params.summary,
+              draftReply: params.draftReply,
+            }
+          : m,
+      ),
+    };
+    log(`Triaged "${mail.subject}" → created ${project.name} & queued approval`, params.agentName);
+    emit();
+    return { client, project, tasks: newTasks, approval };
   },
   addChat(m: Omit<ChatMessage, "id" | "companyId" | "at">) {
     setState((s) => ({ ...s, chat: [...s.chat, { ...m, id: uid("msg"), companyId: s.companyId, at: now() }] }));

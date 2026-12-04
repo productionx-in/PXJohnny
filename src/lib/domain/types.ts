@@ -29,7 +29,41 @@ export type TaskStatus = "todo" | "in_progress" | "blocked" | "done";
 export interface Task { id: ID; companyId: ID; origin: DataOrigin; title: string; projectId: ID; assignee: string; status: TaskStatus; priority: "low" | "medium" | "high"; dueDate: string; }
 
 export type ApprovalState = "pending" | "approved" | "rejected" | "changes_requested";
-export interface Approval { id: ID; companyId: ID; origin: DataOrigin; title: string; agentId: ID; kind: string; summary: string; impact: "low" | "medium" | "high"; state: ApprovalState; createdAt: string; note?: string | undefined; }
+export interface ApprovalMailMetadata {
+  kind: "mail_reply";
+  toEmail: string;
+  toName: string;
+  subject: string;
+  body: string;
+  mailId?: ID | undefined;
+  projectId?: ID | undefined;
+}
+export interface Approval {
+  id: ID; companyId: ID; origin: DataOrigin; title: string; agentId: ID; kind: string;
+  summary: string; impact: "low" | "medium" | "high"; state: ApprovalState; createdAt: string;
+  note?: string | undefined;
+  metadata?: ApprovalMailMetadata | undefined;
+}
+
+export type MailStatus = "unread" | "triaged" | "awaiting_approval" | "replied" | "archived";
+export interface MailItem {
+  id: ID;
+  companyId: ID;
+  origin: DataOrigin;
+  externalId?: string | undefined;
+  fromName: string;
+  fromEmail: string;
+  subject: string;
+  body: string;
+  receivedAt: string;
+  status: MailStatus;
+  assignedAgentId?: ID | undefined;
+  clientId?: ID | undefined;
+  projectId?: ID | undefined;
+  approvalId?: ID | undefined;
+  triageSummary?: string | undefined;
+  draftReply?: string | undefined;
+}
 
 export interface Automation { id: ID; companyId: ID; origin: DataOrigin; name: string; trigger: string; agentId: ID; enabled: boolean; lastRun?: string; }
 

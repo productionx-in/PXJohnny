@@ -1,4 +1,4 @@
-import type { Activity, Agent, AgentRun, Approval, Automation, Client, Company, Department, KnowledgeSource, Project, Task } from "@/lib/domain/types";
+import type { Activity, Agent, AgentRun, Approval, Automation, Client, Company, Department, KnowledgeSource, MailItem, Project, Task } from "@/lib/domain/types";
 
 /** DEMO DATA — clearly fictional seed records for Production X. Every record carries origin: "demo". */
 export const COMPANIES: Company[] = [
@@ -92,4 +92,19 @@ export const seedActivity: Activity[] = [
   { id: "ac_2", companyId: C, origin: o, at: d(-0.3), actor: "Business Controller", text: "Flagged budget reallocation on Product Launch Campaign" },
   { id: "ac_3", companyId: C, origin: o, at: d(-0.8), actor: "Creative Director", text: "Completed moodboard draft for Spring Brand Film" },
   { id: "ac_4", companyId: C, origin: o, at: d(-1.2), actor: "Research Agent", text: "Added competitor scan to Company Brain" },
+];
+
+export const seedMails: MailItem[] = [
+  {
+    id: "ml_1",
+    companyId: C,
+    origin: o,
+    externalId: "seed_lead_1",
+    fromName: "Aiko Tanaka",
+    fromEmail: "aiko@vantagemobility.example",
+    subject: "EV Platform Launch — Scope & Proposal Request",
+    body: "Hi Production X,\n\nWe're preparing our EV platform launch for next month and need a 3-deliverable launch package (brand film, paid social kit, and launch microsite). Budget is €6,000 for the initial pitch phase.\n\nCan your team send over a proposal and timeline?\n\nThanks,\nAiko",
+    receivedAt: d(-0.2),
+    status: "unread",
+  },
 ];
