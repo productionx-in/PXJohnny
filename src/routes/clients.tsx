@@ -61,7 +61,7 @@ function ClientsPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Delivery" title="Clients" description="Keep client relationships and delivery context in one place. Changes are saved in this browser." actions={<><ModeBadge mode="demo" label="Records" /><Button size="sm" onClick={() => { setEditing(null); setOpen(true); }}><Plus className="size-4" />Add client</Button></>} />
+      <PageHeader eyebrow="Delivery" title="Clients" description="Keep client relationships and delivery context in one place." actions={<><ModeBadge mode="local" label="Synced" /><Button size="sm" onClick={() => { setEditing(null); setOpen(true); }}><Plus className="size-4" />Add client</Button></>} />
       <div className="mb-4 flex flex-wrap gap-2">
         <div className="relative min-w-56 flex-1"><Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" /><Input aria-label="Search clients" placeholder="Search clients…" value={query} onChange={(event) => setQuery(event.target.value)} className="pl-8" /></div>
         <Select value={status} onValueChange={setStatus}><SelectTrigger aria-label="Filter clients by status" className="w-40"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All statuses</SelectItem>{statuses.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select>
@@ -80,7 +80,7 @@ function ClientsPage() {
           </Table>
         </div>
       )}
-      <FormDialog open={open} onOpenChange={(next) => { setOpen(next); if (!next) setEditing(null); }} title={editing ? "Edit client" : "Add client"} description="Client records are stored locally in demo mode." fields={fields} initial={editing ? { name: editing.name, industry: editing.industry, contact: editing.contact, email: editing.email, status: editing.status } : { name: "", industry: "", contact: "", email: "", status: "lead" }} onSubmit={saveClient} submitLabel={editing ? "Save changes" : "Add client"} />
+      <FormDialog open={open} onOpenChange={(next) => { setOpen(next); if (!next) setEditing(null); }} title={editing ? "Edit client" : "Add client"} description="Client records persist in your active database (SQLite locally or Postgres in cloud)." fields={fields} initial={editing ? { name: editing.name, industry: editing.industry, contact: editing.contact, email: editing.email, status: editing.status } : { name: "", industry: "", contact: "", email: "", status: "lead" }} onSubmit={saveClient} submitLabel={editing ? "Save changes" : "Add client"} />
       <AlertDialog open={Boolean(deleting)} onOpenChange={(next) => { if (!next) setDeleting(null); }}>
         <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Delete client?</AlertDialogTitle><AlertDialogDescription>This removes {deleting?.name ?? "this client"} from the local workspace. Related projects are not deleted.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={() => { if (deleting) { actions.remove("clients", deleting.id, `client ${deleting.name}`); toast.success("Client deleted"); } setDeleting(null); }}>Delete client</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
       </AlertDialog>

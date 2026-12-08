@@ -1,13 +1,17 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
+const providerEnum = z.enum(["claude-cli", "ollama", "openai", "anthropic", "google"]);
+
 const commandSchema = z.object({
   companyId: z.string().min(1),
   agentId: z.string().optional(),
   agentName: z.string().optional(),
   instructions: z.string().optional(),
-  provider: z.enum(["openai", "anthropic", "google"]),
+  brainScope: z.enum(["company", "personal"]).optional(),
+  provider: providerEnum,
   model: z.string().min(1),
+  tier: z.enum(["fast", "balanced", "heavy"]).optional(),
   temperature: z.number().min(0).max(2).optional(),
   maxTokens: z.number().int().positive().max(32000).optional(),
   messages: z.array(
@@ -18,16 +22,19 @@ const commandSchema = z.object({
   ),
 });
 
-/** Returns which server-side AI keys and backend connections are configured (booleans only). */
+/** Returns server connection status, runtime mode, and whether Local Bridge is online. */
 export const getServerConnectionStatus = createServerFn({ method: "GET" }).handler(async () => {
-  const { getConnectionStatus } = await import("./ai.server");
-  return getConnectionStatus();
+  const { getConnectionStatus, isLocalBridgeOnline } = await import("./ai.server");
+  const bridgeOnline = await isLocalBridgeOnline();
+  return getConnectionStatus(bridgeOnline);
 });
 
 const apiKeysSchema = z.object({
   OPENAI_API_KEY: z.string().optional(),
   ANTHROPIC_API_KEY: z.string().optional(),
   GOOGLE_AI_API_KEY: z.string().optional(),
+  OLLAMA_BASE_URL: z.string().optional(),
+  AI_DEFAULT_PROVIDER: z.string().optional(),
   GMAIL_ACCESS_TOKEN: z.string().optional(),
   RESEND_API_KEY: z.string().optional(),
   RESEND_FROM_EMAIL: z.string().optional(),
@@ -41,7 +48,7 @@ export const saveApiKeysServerFn = createServerFn({ method: "POST" })
     return saveServerApiKeys(data);
   });
 
-/** Runs an agent command on the server using configured AI keys or Lovable AI Gateway, falling back to demo mode. */
+/** Runs an agent command on the server using configured AI provider, Ollama, or local Claude CLI. */
 export const runAgentCommand = createServerFn({ method: "POST" })
   .inputValidator(commandSchema)
   .handler(async ({ data }) => {

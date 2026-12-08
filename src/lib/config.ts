@@ -1,7 +1,7 @@
 /**
  * Runtime configuration. Only PUBLIC values may be read here (VITE_* are bundled into the browser).
- * Provider API keys (OPENAI_API_KEY, ANTHROPIC_API_KEY, GOOGLE_AI_API_KEY) belong in server-side
- * secrets and must only be read inside server functions — never in this file.
+ * Server secrets (OPENAI_API_KEY, ANTHROPIC_API_KEY, GOOGLE_AI_API_KEY, DATABASE_URL, etc.)
+ * are read exclusively inside *.server.ts modules.
  */
 const env = import.meta.env as Record<string, string | undefined>;
 
@@ -11,11 +11,10 @@ export const config = {
   defaultCompanySlug: env["VITE_DEFAULT_COMPANY"] ?? "production-x",
 };
 
-export type ConnectionMode = "demo" | "connected";
+export type ConnectionMode = "local" | "cloud" | "connected" | "standby" | "demo";
 
-/** The app currently uses local demo storage; public backend config alone does not connect a repository. */
 export const connection = {
-  data: "demo" as ConnectionMode,
-  ai: "demo" as ConnectionMode,
-  integrations: "demo" as ConnectionMode,
+  data: "local" as ConnectionMode,
+  ai: "standby" as ConnectionMode,
+  integrations: "standby" as ConnectionMode,
 };

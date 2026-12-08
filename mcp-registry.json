@@ -1,0 +1,30 @@
+{
+  "mcpServers": {
+    "omnibridge": {
+      "command": "npx",
+      "args": ["-y", "@omnibridge/mcp-server"],
+      "description": "Local 3D/Blender rendering & Docker sandboxed code verification bridge",
+      "env": {
+        "BLENDER_HOST": "127.0.0.1",
+        "DOCKER_HOST": "unix:///var/run/docker.sock"
+      }
+    },
+    "gmail-imap": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-gmail"],
+      "description": "Gmail/IMAP connector for reading and drafting client emails",
+      "env": {
+        "GMAIL_ACCESS_TOKEN": "${GMAIL_ACCESS_TOKEN}"
+      }
+    },
+    "home-assistant": {
+      "command": "npx",
+      "args": ["-y", "@home-assistant/mcp-server"],
+      "description": "Home Assistant MCP placeholder for lights, AC, reminders, and security-gated locks/alarms",
+      "env": {
+        "HASS_URL": "http://homeassistant.local:8123",
+        "HASS_TOKEN": "${HASS_TOKEN}"
+      }
+    }
+  }
+}

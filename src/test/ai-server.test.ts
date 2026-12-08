@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resolveProviderRoute } from "@/lib/ai-provider";
 import { executeAgentCompletion, getConnectionStatus } from "@/lib/services/ai.server";
 
 const ENV_KEYS = [
@@ -6,6 +7,8 @@ const ENV_KEYS = [
   "OPENAI_API_KEY",
   "ANTHROPIC_API_KEY",
   "GOOGLE_AI_API_KEY",
+  "OLLAMA_BASE_URL",
+  "AI_DEFAULT_PROVIDER",
 ] as const;
 
 describe("server-side AI routing", () => {
@@ -26,11 +29,28 @@ describe("server-side AI routing", () => {
     }
   });
 
-  it("reports demo mode when no AI keys are configured", () => {
+  it("reports local mode when no AI keys are configured in local runtime", () => {
     const status = getConnectionStatus();
-    expect(status.aiMode).toBe("demo");
+    expect(status.aiMode).toBe("local");
     expect(status.lovableGateway).toBe(false);
-    expect(status.providers).toEqual({ openai: false, anthropic: false, google: false });
+    expect(status.providers).toEqual({
+      "claude-cli": true,
+      ollama: false,
+      openai: false,
+      anthropic: false,
+      google: false,
+    });
+  });
+
+  it("resolves model-agnostic provider tiers for ollama override", () => {
+    const route = resolveProviderRoute({
+      provider: "claude-cli",
+      model: "claude-opus-4",
+      tier: "heavy",
+      defaultOverride: "ollama",
+    });
+    expect(route.provider).toBe("ollama");
+    expect(route.model).toBe("llama3.3:70b");
   });
 
   it("reports connected mode when a provider key or Lovable gateway key is set", () => {
@@ -103,7 +123,7 @@ describe("server-side AI routing", () => {
       expect.objectContaining({ method: "POST" }),
     );
     expect(res.mode).toBe("connected");
-    expect(res.providerUsed).toBe("lovable");
+    expect(res.providerUsed).toBe("gateway");
     expect(res.modelUsed).toBe("google/gemini-2.5-flash");
     expect(res.content).toBe("Gateway response");
   });

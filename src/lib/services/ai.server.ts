@@ -1,17 +1,28 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { ProviderId } from "@/lib/domain/types";
+import type { BrainScope, ModelTier, ProviderId, RuntimeMode } from "@/lib/domain/types";
+import { getOllamaBaseUrl, resolveProviderRoute } from "@/lib/ai-provider";
+import { dbAll, detectDbDriver, ensureDbInitialized, insertHeartbeatDb, insertUsageLogDb, type DbDriver } from "@/lib/db/client.server";
 import { demoAIProvider } from "./demo-ai";
+import { discoverLocalContext, runLocalClaudeCli } from "./local-claude.server";
 
 export interface ServerConnectionStatus {
-  aiMode: "connected" | "demo";
+  runtimeMode: RuntimeMode;
+  dbDriver: DbDriver;
+  aiMode: "connected" | "local" | "standby";
   lovableGateway: boolean;
   providers: Record<ProviderId, boolean>;
   supabaseConfigured: boolean;
+  localBridgeOnline: boolean;
+  localContext: {
+    skillsCount: number;
+    brainFilesCount: number;
+    personalBrainFilesCount: number;
+  };
   mail: {
     gmail: boolean;
     resend: boolean;
-    mode: "connected" | "demo";
+    mode: "connected" | "standby";
   };
 }
 
@@ -25,8 +36,10 @@ export interface AgentCommandInput {
   agentId?: string | undefined;
   agentName?: string | undefined;
   instructions?: string | undefined;
+  brainScope?: BrainScope | undefined;
   provider: ProviderId;
   model: string;
+  tier?: ModelTier | undefined;
   temperature?: number | undefined;
   maxTokens?: number | undefined;
   messages: AgentCommandMessage[];
@@ -44,6 +57,8 @@ const MANAGED_ENV_KEYS = [
   "OPENAI_API_KEY",
   "ANTHROPIC_API_KEY",
   "GOOGLE_AI_API_KEY",
+  "OLLAMA_BASE_URL",
+  "AI_DEFAULT_PROVIDER",
   "GMAIL_ACCESS_TOKEN",
   "RESEND_API_KEY",
   "RESEND_FROM_EMAIL",
@@ -125,30 +140,65 @@ export function saveServerApiKeys(updates: Partial<Record<ManagedEnvKey, string 
   return { persistedToDisk, status: getConnectionStatus() };
 }
 
-export function getConnectionStatus(): ServerConnectionStatus {
+export function getRuntimeMode(): RuntimeMode {
+  const raw = readEnv("RUNTIME_MODE")?.toLowerCase();
+  if (raw === "cloud" || raw === "local") return raw;
+  if (process.env["VERCEL"] === "1" || process.env["VERCEL_ENV"]) return "cloud";
+  return "local";
+}
+
+export async function isLocalBridgeOnline(): Promise<boolean> {
+  try {
+    await ensureDbInitialized();
+    const rows = await dbAll<{ started_at: string }>(
+      "SELECT started_at FROM heartbeats WHERE agent_id = 'local_bridge' ORDER BY started_at DESC LIMIT 1",
+    );
+    const ts = rows[0]?.started_at;
+    if (!ts) return false;
+    return Date.now() - new Date(ts).getTime() < 45_000;
+  } catch {
+    return false;
+  }
+}
+
+export function getConnectionStatus(localBridgeOnline = false): ServerConnectionStatus {
+  const runtimeMode = getRuntimeMode();
+  const dbDriver = detectDbDriver();
   const lovableGateway = Boolean(readEnv("LOVABLE_API_KEY"));
+  const ollamaConfigured = Boolean(readEnv("OLLAMA_BASE_URL"));
   const providers: Record<ProviderId, boolean> = {
+    "claude-cli": runtimeMode === "local",
+    ollama: ollamaConfigured,
     openai: Boolean(readEnv("OPENAI_API_KEY")),
     anthropic: Boolean(readEnv("ANTHROPIC_API_KEY")),
     google: Boolean(readEnv("GOOGLE_AI_API_KEY")),
   };
-  const aiMode =
-    lovableGateway || providers.openai || providers.anthropic || providers.google ? "connected" : "demo";
+  const hasApiKey = lovableGateway || ollamaConfigured || providers.openai || providers.anthropic || providers.google;
+  const aiMode = hasApiKey ? "connected" : runtimeMode === "local" ? "local" : "standby";
   const supabaseConfigured = Boolean(
     (readEnv("SUPABASE_URL") || readEnv("VITE_SUPABASE_URL")) &&
       (readEnv("SUPABASE_PUBLISHABLE_KEY") || readEnv("VITE_SUPABASE_PUBLISHABLE_KEY")),
   );
   const gmail = Boolean(readEnv("GMAIL_ACCESS_TOKEN"));
   const resend = Boolean(readEnv("RESEND_API_KEY"));
+  const ctx = runtimeMode === "local" ? discoverLocalContext() : { skills: [], brainFiles: [], personalBrainFiles: [] };
   return {
+    runtimeMode,
+    dbDriver,
     aiMode,
     lovableGateway,
     providers,
     supabaseConfigured,
+    localBridgeOnline,
+    localContext: {
+      skillsCount: ctx.skills.length,
+      brainFilesCount: ctx.brainFiles.length,
+      personalBrainFilesCount: ctx.personalBrainFiles.length,
+    },
     mail: {
       gmail,
       resend,
-      mode: gmail || resend ? "connected" : "demo",
+      mode: gmail || resend ? "connected" : "standby",
     },
   };
 }
@@ -280,53 +330,120 @@ async function callGoogleGemini(opts: {
   return { content, tokens: data.usageMetadata?.totalTokenCount };
 }
 
+async function recordTelemetry(opts: {
+  companyId: string;
+  agentId?: string | undefined;
+  provider: string;
+  model: string;
+  tokens: number;
+  summary: string;
+}) {
+  try {
+    await ensureDbInitialized();
+    const ts = new Date().toISOString();
+    const idSuffix = Math.random().toString(36).slice(2, 9);
+    await Promise.all([
+      insertUsageLogDb({
+        id: `us_${idSuffix}`,
+        companyId: opts.companyId,
+        ...(opts.agentId ? { agentId: opts.agentId } : {}),
+        provider: opts.provider,
+        model: opts.model,
+        tokens: opts.tokens,
+        costEur: Number(((opts.tokens / 1000) * 0.003).toFixed(4)),
+        createdAt: ts,
+      }),
+      insertHeartbeatDb({
+        id: `hb_${idSuffix}`,
+        companyId: opts.companyId,
+        agentId: opts.agentId ?? "ag_orch",
+        trigger: "command",
+        status: "succeeded",
+        summary: opts.summary.slice(0, 140),
+        startedAt: ts,
+        finishedAt: ts,
+      }),
+    ]);
+  } catch {
+    // Non-fatal if DB is read-only or unavailable in tests
+  }
+}
+
 export async function executeAgentCompletion(input: AgentCommandInput): Promise<AgentCommandResult> {
   const systemPrompt = buildSystemPrompt(input);
+  const runtimeMode = getRuntimeMode();
+  const defaultOverrideRaw = readEnv("AI_DEFAULT_PROVIDER") as ProviderId | undefined;
+  const route = resolveProviderRoute({
+    provider: input.provider,
+    model: input.model,
+    tier: input.tier,
+    defaultOverride: defaultOverrideRaw,
+  });
+
   const openAiKey = readEnv("OPENAI_API_KEY");
   const anthropicKey = readEnv("ANTHROPIC_API_KEY");
   const googleKey = readEnv("GOOGLE_AI_API_KEY");
   const lovableKey = readEnv("LOVABLE_API_KEY");
+  const ollamaUrl = readEnv("OLLAMA_BASE_URL");
 
-  if (input.provider === "openai" && openAiKey) {
+  if (route.provider === "ollama" || (ollamaUrl && route.provider !== "openai" && route.provider !== "anthropic" && route.provider !== "google")) {
+    const out = await callOpenAICompatible({
+      url: `${getOllamaBaseUrl(ollamaUrl)}/chat/completions`,
+      apiKey: "ollama",
+      model: route.model,
+      systemPrompt,
+      messages: input.messages,
+      temperature: input.temperature,
+      maxTokens: input.maxTokens,
+      providerLabel: "Ollama",
+    });
+    await recordTelemetry({ companyId: input.companyId, agentId: input.agentId, provider: "ollama", model: route.model, tokens: out.tokens ?? 0, summary: out.content });
+    return { ...out, mode: "connected", providerUsed: "ollama", modelUsed: route.model };
+  }
+
+  if (route.provider === "openai" && openAiKey) {
     const out = await callOpenAICompatible({
       url: "https://api.openai.com/v1/chat/completions",
       apiKey: openAiKey,
-      model: input.model,
+      model: route.model,
       systemPrompt,
       messages: input.messages,
       temperature: input.temperature,
       maxTokens: input.maxTokens,
       providerLabel: "OpenAI",
     });
-    return { ...out, mode: "connected", providerUsed: "openai", modelUsed: input.model };
+    await recordTelemetry({ companyId: input.companyId, agentId: input.agentId, provider: "openai", model: route.model, tokens: out.tokens ?? 0, summary: out.content });
+    return { ...out, mode: "connected", providerUsed: "openai", modelUsed: route.model };
   }
 
-  if (input.provider === "anthropic" && anthropicKey) {
+  if (route.provider === "anthropic" && anthropicKey) {
     const out = await callAnthropic({
       apiKey: anthropicKey,
-      model: input.model,
+      model: route.model,
       systemPrompt,
       messages: input.messages,
       temperature: input.temperature,
       maxTokens: input.maxTokens,
     });
-    return { ...out, mode: "connected", providerUsed: "anthropic", modelUsed: input.model };
+    await recordTelemetry({ companyId: input.companyId, agentId: input.agentId, provider: "anthropic", model: route.model, tokens: out.tokens ?? 0, summary: out.content });
+    return { ...out, mode: "connected", providerUsed: "anthropic", modelUsed: route.model };
   }
 
-  if (input.provider === "google" && googleKey) {
+  if (route.provider === "google" && googleKey) {
     const out = await callGoogleGemini({
       apiKey: googleKey,
-      model: input.model,
+      model: route.model,
       systemPrompt,
       messages: input.messages,
       temperature: input.temperature,
       maxTokens: input.maxTokens,
     });
-    return { ...out, mode: "connected", providerUsed: "google", modelUsed: input.model };
+    await recordTelemetry({ companyId: input.companyId, agentId: input.agentId, provider: "google", model: route.model, tokens: out.tokens ?? 0, summary: out.content });
+    return { ...out, mode: "connected", providerUsed: "google", modelUsed: route.model };
   }
 
   if (lovableKey) {
-    const gatewayModel = input.model.includes("/") ? input.model : `${input.provider}/${input.model}`;
+    const gatewayModel = route.model.includes("/") ? route.model : `${route.provider}/${route.model}`;
     const out = await callOpenAICompatible({
       url: "https://ai.gateway.lovable.dev/v1/chat/completions",
       apiKey: lovableKey,
@@ -335,23 +452,39 @@ export async function executeAgentCompletion(input: AgentCommandInput): Promise<
       messages: input.messages,
       temperature: input.temperature,
       maxTokens: input.maxTokens,
-      providerLabel: "Lovable AI Gateway",
+      providerLabel: "AI Gateway",
     });
-    return { ...out, mode: "connected", providerUsed: "lovable", modelUsed: gatewayModel };
+    await recordTelemetry({ companyId: input.companyId, agentId: input.agentId, provider: "gateway", model: gatewayModel, tokens: out.tokens ?? 0, summary: out.content });
+    return { ...out, mode: "connected", providerUsed: "gateway", modelUsed: gatewayModel };
+  }
+
+  if (runtimeMode === "local" || route.provider === "claude-cli") {
+    try {
+      const lastUserMsg = input.messages.filter((m) => m.role === "user").pop()?.content ?? "";
+      const localOut = await runLocalClaudeCli({
+        prompt: lastUserMsg,
+        systemPrompt,
+        brainScope: input.brainScope,
+      });
+      await recordTelemetry({ companyId: input.companyId, agentId: input.agentId, provider: "claude-cli", model: "local-claude", tokens: 0, summary: localOut.content });
+      return { content: localOut.content, mode: "connected", providerUsed: "claude-cli", modelUsed: "local-claude" };
+    } catch {
+      // Fall through if claude CLI is not installed
+    }
   }
 
   const demo = await demoAIProvider.complete({
     companyId: input.companyId,
     ...(input.agentId !== undefined ? { agentId: input.agentId } : {}),
-    provider: input.provider,
-    model: input.model,
+    provider: route.provider,
+    model: route.model,
     messages: input.messages,
   });
   return {
     content: demo.content,
     mode: "demo",
-    providerUsed: input.provider,
-    modelUsed: input.model,
+    providerUsed: route.provider,
+    modelUsed: route.model,
     tokens: demo.tokens,
   };
 }

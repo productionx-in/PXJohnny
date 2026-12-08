@@ -27,6 +27,7 @@ function SettingsPage() {
   const [confirmReset, setConfirmReset] = useState(false);
 
   const [aiKeys, setAiKeys] = useState<Record<string, string>>({
+    OLLAMA_BASE_URL: "",
     OPENAI_API_KEY: "",
     ANTHROPIC_API_KEY: "",
     GOOGLE_AI_API_KEY: "",
@@ -63,7 +64,7 @@ function SettingsPage() {
       const res = await saveApiKeysServerFn({ data: payload });
       queryClient.setQueryData(["server-connection-status"], res.status);
       await queryClient.invalidateQueries({ queryKey: ["server-connection-status"] });
-      setAiKeys({ OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "", GOOGLE_AI_API_KEY: "" });
+      setAiKeys({ OLLAMA_BASE_URL: "", OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "", GOOGLE_AI_API_KEY: "" });
       toast.success(
         res.persistedToDisk
           ? "AI API keys saved to .env.local and activated."
@@ -76,7 +77,7 @@ function SettingsPage() {
     }
   };
 
-  const disconnectKey = async (envVar: "OPENAI_API_KEY" | "ANTHROPIC_API_KEY" | "GOOGLE_AI_API_KEY" | "GMAIL_ACCESS_TOKEN" | "RESEND_API_KEY") => {
+  const disconnectKey = async (envVar: "OLLAMA_BASE_URL" | "OPENAI_API_KEY" | "ANTHROPIC_API_KEY" | "GOOGLE_AI_API_KEY" | "GMAIL_ACCESS_TOKEN" | "RESEND_API_KEY") => {
     try {
       const res = await saveApiKeysServerFn({ data: { [envVar]: "" } });
       queryClient.setQueryData(["server-connection-status"], res.status);
@@ -149,19 +150,31 @@ function SettingsPage() {
             </div>
           </dl>
         </Panel>
-        <Panel title="Data storage" action={<ModeBadge mode={connection.data} />}>
-          <p className="text-sm leading-relaxed text-muted-foreground">
-            Workspace records (clients, projects, tasks, approvals, inbox) currently persist in browser storage.
-            {status?.supabaseConfigured
-              ? " Supabase client/auth is configured; add your database tables in Supabase to enable remote persistence."
-              : " Connect Supabase env vars to enable remote persistence."}
-          </p>
+        <Panel title="Runtime & data storage" action={<ModeBadge mode={status?.dbDriver === "postgres" ? "cloud" : "local"} label={status?.dbDriver === "postgres" ? "Postgres" : "SQLite"} />}>
+          <dl className="space-y-2.5 text-sm">
+            <div className="flex justify-between gap-4">
+              <dt className="text-muted-foreground">Runtime mode</dt>
+              <dd><Pill tone={status?.runtimeMode === "cloud" ? "primary" : "info"}>{status?.runtimeMode ?? "local"}</Pill></dd>
+            </div>
+            <div className="flex justify-between gap-4">
+              <dt className="text-muted-foreground">Database driver</dt>
+              <dd className="font-mono text-xs text-foreground">{status?.dbDriver ?? "sqlite"}</dd>
+            </div>
+            <div className="flex justify-between gap-4">
+              <dt className="text-muted-foreground">Local skills (~/.claude/skills)</dt>
+              <dd className="font-mono text-xs text-foreground">{status?.localContext.skillsCount ?? 0} detected</dd>
+            </div>
+            <div className="flex justify-between gap-4">
+              <dt className="text-muted-foreground">Company brain (./company-brain)</dt>
+              <dd className="font-mono text-xs text-foreground">{status?.localContext.brainFilesCount ?? 0} files</dd>
+            </div>
+          </dl>
           <div className="mt-4 rounded-md border border-border bg-muted/40 p-3">
             <div className="text-sm font-medium text-foreground">
-              {status?.supabaseConfigured ? "Auth ready · Local data store" : "Local workspace storage"}
+              {status?.runtimeMode === "cloud" ? "Cloud Mode (Vercel + Postgres)" : "Local Mode (SQLite + Claude CLI)"}
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              API keys are stored server-side only (in <code className="font-mono">.env.local</code>) and never sent back to the browser.
+              Set <code className="font-mono">DATABASE_URL=file:./local.db</code> locally or a Postgres URL in cloud. Run <code className="font-mono">npm run worker</code> to process <code className="font-mono">queued_for_local_worker</code> tasks.
             </p>
           </div>
         </Panel>
@@ -170,7 +183,8 @@ function SettingsPage() {
             <ul className="divide-y divide-border">
               {PROVIDERS.map((provider) => {
                 const isConnected = Boolean(status?.providers[provider.id] || status?.lovableGateway);
-                const envKey = provider.envVar as "OPENAI_API_KEY" | "ANTHROPIC_API_KEY" | "GOOGLE_AI_API_KEY";
+                const envKey = provider.envVar as "OLLAMA_BASE_URL" | "OPENAI_API_KEY" | "ANTHROPIC_API_KEY" | "GOOGLE_AI_API_KEY";
+                const isLocalCli = provider.id === "claude-cli";
                 return (
                   <li key={provider.id} className="space-y-2 py-3 first:pt-0 last:pb-0">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -180,23 +194,31 @@ function SettingsPage() {
                       </div>
                       <div className="flex items-center gap-2">
                         <Pill tone={isConnected ? "success" : "neutral"} dot>
-                          {isConnected ? "Connected" : "Not connected"}
+                          {isConnected ? (isLocalCli ? "Local Ready" : "Connected") : "Not connected"}
                         </Pill>
-                        {status?.providers[provider.id] && (
+                        {!isLocalCli && status?.providers[provider.id] && (
                           <Button type="button" size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => void disconnectKey(envKey)}>
                             Clear
                           </Button>
                         )}
                       </div>
                     </div>
-                    <Input
-                      type="password"
-                      autoComplete="off"
-                      aria-label={`${provider.label} API key`}
-                      placeholder={isConnected ? "•••••••• (enter new key to replace)" : `Paste ${provider.envVar}`}
-                      value={aiKeys[envKey] ?? ""}
-                      onChange={(e) => setAiKeys((prev) => ({ ...prev, [envKey]: e.target.value }))}
-                    />
+                    {!isLocalCli && (
+                      <Input
+                        type={provider.id === "ollama" ? "text" : "password"}
+                        autoComplete="off"
+                        aria-label={`${provider.label} configuration`}
+                        placeholder={
+                          provider.id === "ollama"
+                            ? "http://localhost:11434/v1"
+                            : isConnected
+                              ? "•••••••• (enter new key to replace)"
+                              : `Paste ${provider.envVar}`
+                        }
+                        value={aiKeys[envKey] ?? ""}
+                        onChange={(e) => setAiKeys((prev) => ({ ...prev, [envKey]: e.target.value }))}
+                      />
+                    )}
                   </li>
                 );
               })}

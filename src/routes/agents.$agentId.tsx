@@ -54,7 +54,7 @@ function AgentDetail() {
         <Panel title="Permitted tools"><div className="flex flex-wrap gap-1.5">{agent.tools.length ? agent.tools.map((t) => <Pill key={t} className="font-mono">{t}</Pill>) : <span className="text-sm text-muted-foreground">No tools permitted.</span>}</div><p className="mt-3 text-xs text-muted-foreground">Tools are declarations only — no integrations are connected.</p></Panel>
         <Panel title="Knowledge scope"><div className="flex flex-wrap gap-1.5">{agent.knowledgeScope.map((t) => <Pill key={t} tone="info">{t}</Pill>)}</div></Panel>
         <Panel title="Approval policy"><div className="text-sm text-foreground">{POLICY_LABEL[agent.approvalPolicy]}</div><p className="mt-1 text-xs text-muted-foreground">Actions matching this policy are routed to the Approvals queue.</p></Panel>
-        <Panel title="Run history" className="lg:col-span-3" action={<Pill tone="demo">Demo history</Pill>}>
+        <Panel title="Run history" className="lg:col-span-3" action={<Pill tone="info">Runs</Pill>}>
           {agent.runs.length === 0 ? <EmptyState icon={Bot} title="No runs yet" description="Runs appear once the agent is executed by a connected provider." /> : (
             <Table>
               <TableHeader><TableRow><TableHead>Started</TableHead><TableHead>Summary</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Duration</TableHead><TableHead className="text-right">Tokens</TableHead></TableRow></TableHeader>

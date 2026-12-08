@@ -27,17 +27,27 @@ const TONES: Record<string, VariantProps<typeof pillVariants>["tone"]> = {
   active: "success", idle: "info", paused: "warning", draft: "neutral",
   lead: "info", churned: "danger",
   planning: "neutral", in_progress: "info", review: "warning", done: "success",
-  todo: "neutral", blocked: "danger",
+  todo: "neutral", blocked: "danger", queued_for_local_worker: "warning",
   pending: "warning", approved: "success", rejected: "danger", changes_requested: "info",
-  succeeded: "success", failed: "danger", awaiting_approval: "warning",
+  succeeded: "success", failed: "danger", awaiting_approval: "warning", running: "info",
+  unread: "primary", triaged: "info", replied: "success", archived: "neutral",
   high: "danger", medium: "warning", low: "neutral",
 };
 export function StatusPill({ value }: { value: string }) {
   return <Pill tone={TONES[value] ?? "neutral"} dot>{value.replace(/_/g, " ")}</Pill>;
 }
 
+const MODE_LABELS: Record<ConnectionMode, { text: string; tone: VariantProps<typeof pillVariants>["tone"] }> = {
+  connected: { text: "Connected", tone: "success" },
+  local: { text: "Local", tone: "info" },
+  cloud: { text: "Cloud", tone: "primary" },
+  standby: { text: "Standby", tone: "neutral" },
+  demo: { text: "Local", tone: "info" },
+};
+
 export function ModeBadge({ mode, label }: { mode: ConnectionMode; label?: string }) {
-  return <Pill tone={mode === "demo" ? "demo" : "success"} dot>{label ? `${label}: ` : ""}{mode === "demo" ? "Demo" : "Connected"}</Pill>;
+  const cfg = MODE_LABELS[mode] ?? MODE_LABELS.standby;
+  return <Pill tone={cfg.tone} dot>{label ? `${label}: ` : ""}{cfg.text}</Pill>;
 }
 
 export function PageHeader({ title, description, actions, eyebrow }: { title: string; description?: string; actions?: ReactNode; eyebrow?: string }) {

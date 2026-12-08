@@ -11,7 +11,7 @@ import { actions, hydrateStore, useAppState } from "@/lib/store/store";
 import { connection } from "@/lib/config";
 import { getServerConnectionStatus } from "@/lib/services/ai.functions";
 import { AuthButton } from "./AuthButton";
-import { ModeBadge } from "./ui-bits";
+import { ModeBadge, Pill } from "./ui-bits";
 
 const NAV = [
   { group: "Operate", items: [
@@ -104,10 +104,12 @@ function CompanySwitcher() {
 export function AppShell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobile, setMobile] = useState(false);
+  const dbDriver = useAppState((s) => s.dbDriver);
   const { data: status } = useQuery({
     queryKey: ["server-connection-status"],
     queryFn: () => getServerConnectionStatus(),
-    staleTime: 60_000,
+    staleTime: 25_000,
+    refetchInterval: 30_000,
   });
   useEffect(() => { hydrateStore(); }, []);
   return (
@@ -133,7 +135,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           <CompanySwitcher />
           <div className="ml-auto flex items-center gap-2">
             <span className="hidden items-center gap-1.5 text-xs text-muted-foreground lg:flex"><Activity className="size-3.5" />System</span>
-            <ModeBadge mode={connection.data} label="Data" />
+            <ModeBadge mode={status?.runtimeMode ?? "local"} label="Mode" />
+            <Pill tone={status?.localBridgeOnline ? "success" : "neutral"} dot>
+              Local Bridge: {status?.localBridgeOnline ? "Online" : "Offline"}
+            </Pill>
+            <ModeBadge mode={dbDriver === "postgres" ? "cloud" : "local"} label="DB" />
             <ModeBadge mode={status?.aiMode ?? connection.ai} label="AI" />
             <Link to="/settings" className="hidden sm:block"><ModeBadge mode={status?.mail.mode ?? connection.integrations} label="Mail" /></Link>
             <AuthButton />

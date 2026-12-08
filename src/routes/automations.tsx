@@ -28,7 +28,7 @@ function AutomationsPage() {
   const createAutomation = (values: Record<string, string>) => {
     const name = values["name"] ?? "";
     actions.create("automations", { name, trigger: values["trigger"] ?? "", agentId: values["agentId"] ?? "", enabled: true }, `automation ${name}`);
-    toast.success("Automation added in demo mode");
+    toast.success("Automation saved");
   };
 
   const toggle = (automation: Automation, enabled: boolean) => {
@@ -38,7 +38,7 @@ function AutomationsPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Workforce" title="Automations" description="Inspect triggers and pause or resume demo workflows. No external services run." actions={<><ModeBadge mode="demo" label="Workflows" /><Button size="sm" onClick={() => setOpen(true)} disabled={agents.length === 0}><Plus className="size-4" />Add automation</Button></>} />
+      <PageHeader eyebrow="Workforce" title="Automations" description="Configure heartbeat triggers and pause or resume agency workflows." actions={<><ModeBadge mode="local" label="Workflows" /><Button size="sm" onClick={() => setOpen(true)} disabled={agents.length === 0}><Plus className="size-4" />Add automation</Button></>} />
       {automations.length === 0 ? <EmptyState icon={Workflow} title="No automations yet" description="Create a workflow to document a trigger and its responsible agent." action={<Button size="sm" onClick={() => setOpen(true)}><Plus className="size-4" />Add automation</Button>} /> : (
         <ul className="divide-y divide-border border-y border-border">{automations.map((automation) => (
           <li key={automation.id} className="flex flex-wrap items-center justify-between gap-4 py-4">
@@ -47,7 +47,7 @@ function AutomationsPage() {
           </li>
         ))}</ul>
       )}
-      <FormDialog open={open} onOpenChange={setOpen} title="Add automation" description="This saves a local workflow record only. No trigger will execute." fields={fields} initial={{ name: "", trigger: "", agentId: agents[0]?.id ?? "" }} onSubmit={createAutomation} submitLabel="Add automation" />
+      <FormDialog open={open} onOpenChange={setOpen} title="Add automation" description="Saves a workflow trigger record to your workspace database." fields={fields} initial={{ name: "", trigger: "", agentId: agents[0]?.id ?? "" }} onSubmit={createAutomation} submitLabel="Add automation" />
     </>
   );
 }

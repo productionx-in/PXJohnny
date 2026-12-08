@@ -1,0 +1,59 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: px
+      POSTGRES_PASSWORD: px_local_password
+      POSTGRES_DB: px_control_room
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./local-data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U px -d px_control_room"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  control-room:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      RUNTIME_MODE: cloud
+      DATABASE_URL: postgres://px:px_local_password@postgres:5432/px_control_room
+      AI_DEFAULT_PROVIDER: ${AI_DEFAULT_PROVIDER:-claude-cli}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434/v1}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GOOGLE_AI_API_KEY: ${GOOGLE_AI_API_KEY:-}
+      GMAIL_ACCESS_TOKEN: ${GMAIL_ACCESS_TOKEN:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-}
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./company-brain:/app/company-brain
+      - ./personal-brain:/app/personal-brain
+      - ./local-data/media:/app/local-data/media
+
+  local-worker:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["node", "--experimental-strip-types", "scripts/local-worker.ts"]
+    environment:
+      RUNTIME_MODE: local
+      DATABASE_URL: postgres://px:px_local_password@postgres:5432/px_control_room
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434/v1}
+      WORKER_POLL_MS: 5000
+    volumes:
+      - ./company-brain:/app/company-brain
+      - ./personal-brain:/app/personal-brain
+      - ./local-data/media:/app/local-data/media
+      - ./mcp-registry.json:/app/mcp-registry.json:ro

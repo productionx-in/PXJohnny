@@ -4,7 +4,7 @@ import { Bot, CheckSquare, Coins, FolderKanban, Gauge, ShieldCheck } from "lucid
 import { Button } from "@/components/ui/button";
 import { EmptyState, Kpi, ModeBadge, PageHeader, Panel, StatusPill, eur, fmtDate, fmtTime } from "@/components/app/ui-bits";
 import { getServerConnectionStatus } from "@/lib/services/ai.functions";
-import { useScoped } from "@/lib/store/store";
+import { useAppState, useScoped } from "@/lib/store/store";
 import { connection } from "@/lib/config";
 import { pageHead } from "@/lib/seo";
 
@@ -20,10 +20,14 @@ function Overview() {
   const tasks = useScoped("tasks");
   const activity = useScoped("activity");
   const clients = useScoped("clients");
+  const usageLogs = useScoped("usageLogs");
+  const dbDriver = useAppState((s) => s.dbDriver);
   const pending = approvals.filter((a) => a.state === "pending");
   const active = projects.filter((p) => p.status !== "done");
   const openTasks = tasks.filter((t) => t.status !== "done");
-  const runs = agents.reduce((n, a) => n + a.runs.length, 0);
+  const runs = agents.reduce((n, a) => n + a.runs.length, 0) + usageLogs.length;
+  const totalTokens = usageLogs.reduce((sum, u) => sum + u.tokens, 0);
+  const totalCost = usageLogs.reduce((sum, u) => sum + u.costEur, 0);
   const { data: status } = useQuery({
     queryKey: ["server-connection-status"],
     queryFn: () => getServerConnectionStatus(),
@@ -32,8 +36,8 @@ function Overview() {
 
   return (
     <>
-      <PageHeader eyebrow="Production X · Command" title="Overview" description="Live state of your agency workforce and delivery. Figures are computed from demo records until a backend is connected."
-        actions={<><ModeBadge mode={connection.data} label="Data" /><Button asChild size="sm"><Link to="/command">Open AI Command</Link></Button></>} />
+      <PageHeader eyebrow="Production X · Command" title="Overview" description="Live state of your agency workforce, delivery tasks, and approval queue."
+        actions={<><ModeBadge mode={dbDriver === "postgres" ? "cloud" : "local"} label={dbDriver === "postgres" ? "Postgres" : "SQLite"} /><Button asChild size="sm"><Link to="/command">Open AI Command</Link></Button></>} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label="Active agents" value={`${agents.filter((a) => a.status === "active").length}/${agents.length}`} hint="Including orchestrator" icon={Bot} />
         <Kpi label="Pending approvals" value={pending.length} hint={`${pending.filter((p) => p.impact === "high").length} high impact`} icon={ShieldCheck} />
@@ -56,10 +60,10 @@ function Overview() {
         </Panel>
         <Panel title="Usage & cost" action={<ModeBadge mode={status?.aiMode ?? connection.ai} />}>
           <div className="space-y-3 text-sm">
-            <Row k="Agent runs (demo history)" v={runs} />
-            <Row k="Model spend this month" v="—" />
-            <Row k="Token usage" v="—" />
-            <p className="rounded-md border border-dashed border-border p-3 text-xs text-muted-foreground"><Coins className="mb-1 size-4" />Real usage and cost appear once a provider is connected through a server function. No spend is simulated.</p>
+            <Row k="Agent runs" v={runs} />
+            <Row k="Model spend this month" v={usageLogs.length > 0 ? eur(totalCost) : "—"} />
+            <Row k="Token usage" v={usageLogs.length > 0 ? totalTokens.toLocaleString() : "—"} />
+            <p className="rounded-md border border-dashed border-border p-3 text-xs text-muted-foreground"><Coins className="mb-1 size-4" />Real usage and cost are logged automatically to <code className="font-mono">usage_logs</code> as agents run.</p>
           </div>
         </Panel>
       </div>

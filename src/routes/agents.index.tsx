@@ -28,7 +28,7 @@ function AgentsPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Workforce" title="Agents" description="Six specialist agents coordinated by the Executive Orchestrator. All records are demo data." actions={<Button size="sm" onClick={() => setOpen(true)}><Plus className="size-4" />New agent</Button>} />
+      <PageHeader eyebrow="Workforce" title="Agents" description="Specialist agents coordinated by the Executive Orchestrator." actions={<Button size="sm" onClick={() => setOpen(true)}><Plus className="size-4" />New agent</Button>} />
       <div className="mb-4 flex flex-wrap gap-2">
         <div className="relative min-w-60 flex-1"><Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" /><Input className="pl-8" placeholder="Search agents…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         <Select value={status} onValueChange={setStatus}><SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
@@ -52,7 +52,7 @@ function AgentsPage() {
                 {a.isOrchestrator && <Pill tone="primary">Orchestrator</Pill>}
                 <Pill className="font-mono">{a.model.provider}/{a.model.model}</Pill>
                 <Pill>{a.tools.length} tools</Pill>
-                <Pill tone="demo">Demo</Pill>
+                <Pill tone={a.origin === "cloud" ? "primary" : "info"}>{a.origin}</Pill>
               </div>
             </Link>
           ))}

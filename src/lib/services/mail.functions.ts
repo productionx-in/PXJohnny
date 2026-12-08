@@ -14,7 +14,7 @@ export const triageLeadEmailServerFn = createServerFn({ method: "POST" })
       companyId: z.string().min(1),
       agentName: z.string().optional(),
       instructions: z.string().optional(),
-      provider: z.enum(["openai", "anthropic", "google"]),
+      provider: z.enum(["claude-cli", "ollama", "openai", "anthropic", "google"]),
       model: z.string().min(1),
       temperature: z.number().min(0).max(2).optional(),
       maxTokens: z.number().int().positive().max(32000).optional(),
